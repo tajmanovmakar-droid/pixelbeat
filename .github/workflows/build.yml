@@ -32,6 +32,16 @@ jobs:
           open(mp, "w").write(m)
           PY
       - run: flutter pub get
+      - name: Patch plugin namespaces for AGP 8+
+        run: |
+          python3 - << 'PY'
+          import glob
+          for fn in glob.glob("android/build.gradle*"):
+              txt = open(fn).read()
+              if "subprojects" in txt and "namespace" not in txt:
+                  patch = 'subprojects { afterEvaluate { p -> if (p.hasProperty("android") && p.android.namespace == null) { p.android.namespace = p.group.toString() } } }\n'
+                  open(fn, "w").write(txt + "\n" + patch)
+          PY
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
