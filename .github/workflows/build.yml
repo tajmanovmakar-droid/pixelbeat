@@ -1,0 +1,46 @@
+name: Build PixelBeat APK
+on:
+  push:
+    branches: [ main ]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+      - name: Generate Android project & permissions
+        run: |
+          flutter create . --project-name pixelbeat --org com.example
+          sed -i "s/8\.1\.0/8.3.2/g" android/settings.gradle android/build.gradle 2>/dev/null || true
+          sed -i "s/gradle-8\.3-all\.zip/gradle-8.4-all.zip/g" android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || true
+          python3 - << 'PY'
+          import re
+          mp = "android/app/src/main/AndroidManifest.xml"
+          m = open(mp).read()
+          m = re.sub(r'android:label="[^"]*"', 'android:label="PixelBeat"', m, count=1)
+          perms = '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    '
+          if "READ_MEDIA_AUDIO" not in m:
+              m = m.replace("<application", perms + "<application", 1)
+          open(mp, "w").write(m)
+          PY
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelBeat-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: PixelBeat v1.0.${{ github.run_number }}
+          files: build/app/outputs/flutter-apk/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
